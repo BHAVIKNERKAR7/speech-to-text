@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Speech to Text (Hindi + English)</title>
+  <style>
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #f4f7fb;
+      color: #222;
+      text-align: center;
+      padding: 40px;
+    }
+    h1 {
+      color: #333;
+    }
+    .controls {
+      margin-top: 20px;
+    }
+    button, select {
+      background: #4a90e2;
+      color: white;
+      border: none;
+      padding: 12px 25px;
+      font-size: 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.3s;
+      margin: 10px;
+    }
+    button:hover, select:hover {
+      background: #357abd;
+    }
+    select {
+      background: #fff;
+      color: #333;
+      border: 2px solid #4a90e2;
+      padding: 10px 15px;
+    }
+    #output {
+      width: 80%;
+      margin: 30px auto;
+      background: white;
+      padding: 25px;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      font-size: 18px;
+      text-align: left;
+      min-height: 120px;
+      white-space: pre-wrap;
+      line-height: 1.5;
+    }
+    .cursor {
+      display: inline-block;
+      width: 8px;
+      background: #4a90e2;
+      margin-left: 2px;
+      animation: blink 0.8s infinite;
+      height: 18px;
+    }
+    @keyframes blink {
+      0% { opacity: 1; }
+      50% { opacity: 0; }
+      100% { opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🎙️ Live Speech to Text (Hindi + English)</h1>
+  <p>Choose a language, click start, and speak into your mic.</p>
+
+  <div class="controls">
+    <select id="language">
+      <option value="en-IN">English (India)</option>
+      <option value="en-US">English (US)</option>
+      <option value="hi-IN" selected>Hindi</option>
+    </select>
+    <button id="startBtn">🎤 Start Listening</button>
+    <button id="speakBtn">🔊 Read Aloud</button>
+    <button id="saveBtn">💾 Save Text</button>
+  </div>
+
+  <div id="output">Your speech will appear here...<span class="cursor"></span></div>
+
+  <script>
+    const startBtn = document.getElementById('startBtn');
+    const speakBtn = document.getElementById('speakBtn');
+    const saveBtn = document.getElementById('saveBtn');
+    const output = document.getElementById('output');
+    const langSelect = document.getElementById('language');
+
+    // Check for speech recognition support
+    window.SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    window.speechSynthesis = window.speechSynthesis || window.webkitSpeechSynthesis;
+
+    if (!window.SpeechRecognition) {
+      output.innerText = "❌ Sorry, your browser does not support Speech Recognition.";
+      startBtn.disabled = true;
+      speakBtn.disabled = true;
+      saveBtn.disabled = true;
+    } else {
+      const recognition = new window.SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = langSelect.value;
+
+      let finalTranscript = '';
+      let cursor = '<span class="cursor"></span>';
+
+      // 🎤 Start or stop recording
+      startBtn.addEventListener('click', () => {
+        if (startBtn.textContent.includes('Start')) {
+          recognition.lang = langSelect.value;
+          recognition.start();
+          startBtn.textContent = '🛑 Stop Listening';
+          finalTranscript = '';
+          output.innerHTML = 'Listening...<span class="cursor"></span>';
+        } else {
+          recognition.stop();
+          startBtn.textContent = '🎤 Start Listening';
+        }
+      });
+
+      // 🧠 Live transcription
+      recognition.onresult = (event) => {
+        let interimTranscript = '';
+        for (let i = event.resultIndex; i < event.results.length; ++i) {
+          const transcript = event.results[i][0].transcript;
+          if (event.results[i].isFinal) {
+            finalTranscript += transcript + ' ';
+          } else {
+            interimTranscript += transcript;
+          }
+        }
+        const liveText = structureText(finalTranscript + interimTranscript);
+        output.innerHTML = liveText + cursor;
+      };
+
+      recognition.onerror = (event) => {
+        output.innerText = "⚠️ Error: " + event.error;
+        startBtn.textContent = '🎤 Start Listening';
+      };
+
+      recognition.onend = () => {
+        startBtn.textContent = '🎤 Start Listening';
+      };
+
+      // 🧩 Text formatting helper
+      function structureText(text) {
+        text = text.trim();
+        if (!text) return '';
+        text = text.replace(/\s+/g, ' ');
+        let sentences = text.split(/([.?!])\s*/).reduce((acc, cur) => {
+          if (/[.?!]/.test(cur)) acc[acc.length - 1] += cur + ' ';
+          else acc.push(cur);
+          return acc;
+        }, []).map(s => s.trim());
+        sentences = sentences.map(s => s.charAt(0).toUpperCase() + s.slice(1));
+        return sentences.join(' ');
+      }
+
+      // 🔊 Text-to-speech
+      speakBtn.addEventListener('click', () => {
+        const text = output.innerText.trim();
+        if (!text || text === "Your speech will appear here...") {
+          alert("Please record some speech first!");
+          return;
+        }
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = langSelect.value;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(utterance);
+      });
+
+      // 💾 Save as .txt
+      saveBtn.addEventListener('click', () => {
+        const text = output.innerText.trim();
+        if (!text || text === "Your speech will appear here...") {
+          alert("No text to save yet!");
+          return;
+        }
+        const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "speech_transcript.txt";
+        link.click();
+      });
+    }
+  </script>
+
+</body>
+</html>
